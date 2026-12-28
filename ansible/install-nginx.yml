@@ -1,19 +1,34 @@
-- name: Install Nginx on EC2
+---
+- name: Configure the Ubuntu web server
   hosts: web
-  become: yes
+  become: true
+  gather_facts: false
 
   tasks:
-    - name: Update apt cache
-      apt:
-        update_cache: yes
+    - name: Wait for the instance to accept SSH connections
+      ansible.builtin.wait_for_connection:
+        timeout: 180
 
     - name: Install Nginx
-      apt:
+      ansible.builtin.apt:
         name: nginx
         state: present
+        update_cache: true
+        cache_valid_time: 3600
+      register: nginx_install
+      retries: 5
+      delay: 10
+      until: nginx_install is succeeded
 
-    - name: Start Nginx
-      service:
+    - name: Start Nginx and enable it at boot
+      ansible.builtin.service:
         name: nginx
         state: started
-        enabled: yes
+        enabled: true
+
+    - name: Verify HTTP on the instance
+      ansible.builtin.uri:
+        url: http://127.0.0.1/
+        status_code: 200
+        use_proxy: false
+      when: not ansible_check_mode

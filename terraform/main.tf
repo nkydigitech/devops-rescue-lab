@@ -93,7 +93,7 @@ resource "aws_route_table_association" "public" {
 # -------------------------
 resource "aws_security_group" "web" {
   name        = "web-sg"
-  description = "Allow HTTP, HTTPS and SSH"
+  description = "Allow HTTP and restricted SSH"
   vpc_id      = aws_vpc.main.id
 }
 
@@ -107,20 +107,10 @@ resource "aws_vpc_security_group_ingress_rule" "allow_http" {
   ip_protocol = "tcp"
 }
 
-# HTTPS
-resource "aws_vpc_security_group_ingress_rule" "allow_https" {
-  security_group_id = aws_security_group.web.id
-  cidr_ipv4         = "0.0.0.0/0"
-
-  from_port   = 443
-  to_port     = 443
-  ip_protocol = "tcp"
-}
-
 # SSH
 resource "aws_vpc_security_group_ingress_rule" "allow_ssh" {
   security_group_id = aws_security_group.web.id
-  cidr_ipv4         = "20.61.127.53/32"
+  cidr_ipv4         = var.ssh_cidr
 
   from_port   = 22
   to_port     = 22
@@ -140,20 +130,24 @@ resource "aws_vpc_security_group_egress_rule" "allow_all_outbound" {
 # -------------------------
 resource "aws_key_pair" "devops_key" {
   key_name   = "devops-rescue-key"
-  public_key = file("~/.ssh/id_rsa.pub")
+  public_key = file(pathexpand(var.public_key_path))
 }
 
 # -------------------------
 # EC2 Instance
 # -------------------------
 resource "aws_instance" "web" {
-  ami                    = data.aws_ami.ubuntu.id
-  instance_type          = "t2.micro"
+  ami           = data.aws_ami.ubuntu.id
+  instance_type = var.instance_type
 
   subnet_id              = aws_subnet.public.id
   vpc_security_group_ids = [aws_security_group.web.id]
 
   key_name = aws_key_pair.devops_key.key_name
+
+  metadata_options {
+    http_tokens = "required"
+  }
 
   tags = {
     Name = "devops-rescue-web"
